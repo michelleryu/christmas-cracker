@@ -87,9 +87,9 @@ body.portrait #verdictA{top:auto;bottom:max(120px,18vh)} body.portrait #verdictB
 <p class="verdict" id="verdictA" role="status"></p><p class="verdict" id="verdictB" aria-hidden="true"></p>
 
 <style>
-.prize{position:fixed;width:112px;height:112px;margin:-70px 0 0 -56px;border:0;background:none;padding:0;display:none;z-index:4;border-radius:50%}
+.prize{position:fixed;width:72px;height:72px;margin:-44px 0 0 -36px;border:0;background:none;padding:0;display:none;z-index:4;border-radius:50%;pointer-events:none}
 .prize.on{display:block}
-.prize span{position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:-4px;background:rgba(20,11,6,.82);border:1px solid rgba(231,189,98,.55);border-radius:999px;padding:5px 13px;font-weight:600;font-size:13px;white-space:nowrap;color:var(--tallow)}
+.prize span{position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:-6px;background:rgba(20,11,6,.86);border:1px solid rgba(231,189,98,.6);border-radius:999px;padding:6px 13px;font-weight:600;font-size:13px;white-space:nowrap;color:var(--tallow);pointer-events:auto;box-shadow:0 4px 14px rgba(0,0,0,.45)}
 .prize.done span{opacity:.55;border-color:rgba(231,189,98,.2)}
 .prize:hover span{border-color:var(--gold);background:rgba(50,28,12,.9)}
 .after{position:fixed;left:0;right:0;bottom:max(18px,env(safe-area-inset-bottom));display:none;justify-content:center;gap:10px;z-index:5;padding:0 16px;flex-wrap:wrap}
@@ -193,6 +193,8 @@ body.portrait #verdictA{top:auto;bottom:max(120px,18vh)} body.portrait #verdictB
   .tag small{font-size:10px;letter-spacing:.12em}
   .tag span{font-size:12px;margin-top:2px}
   .eggbadge{font-size:12px;padding:6px 11px;left:12px;bottom:max(64px,calc(env(safe-area-inset-bottom) + 52px))}
+  .prize span{padding:5px 10px;font-size:12px}
+  .bar{left:50%!important;transform:translateX(-50%)!important;width:min(92vw,380px)!important;max-width:94vw!important}
   .composer{left:0;right:0;top:auto;width:100%;height:min(62%,560px);border-left:0;border-top:1px solid rgba(231,189,98,.3);border-radius:18px 18px 0 0;box-shadow:0 -30px 80px rgba(0,0,0,.6)}
   .composer header{padding-top:12px}
 }
@@ -4374,6 +4376,7 @@ function freshCracker(spec, quick) {
 
 // ----- pulling -----
 let orbiting = false, orbitPtr = -1, orbitX = 0, orbitY = 0;
+const touchPts = new Map(); let pinchDist = 0;
 function doCycleView() { const nm = Scene.cycleView(); toast('视角：' + nm, 1500); }
 $('musicBtn').addEventListener('click', () => { Snd.unlock(); const nm = Snd.cycleTune(); toast('♪ ' + nm, 1800); });
 $('snowBtn').addEventListener('click', () => { const on = Scene.toggleSnow(); $('snowBtn').setAttribute('aria-pressed', on ? 'true' : 'false'); toast(on ? '下雪啦～' : '飘雪已暂停', 1400); });
@@ -4400,24 +4403,53 @@ $('wcLight').addEventListener('click', () => Scene.triggerWishGranted());
 $('partyFire').addEventListener('click', () => { Scene.partyBurst(); toast('🎆 全桌烟花狂欢！', 1800); });
 $('partyClose').addEventListener('click', () => $('partyCard').classList.remove('on'));
 $('againBtn').addEventListener('click', () => { Snd.unlock(); freshCracker(nextBox()); });
-$('orientBtn').addEventListener('click', () => { const nm = Scene.toggleLayoutMode(); toast('已切换：' + nm, 1800); });
+$('orientBtn').addEventListener('click', () => { if (App.stage === 'crown' || App.stage === 'joke') closeStage(); const nm = Scene.toggleLayoutMode(); toast('已切换：' + nm, 1800); });
 $('camBtn').addEventListener('click', doCycleView);
 $('thCam').addEventListener('click', doCycleView);
 canvas.addEventListener('pointerdown', (e) => {
   if (App.composing || swapping || hintState === 'dark') return; Snd.unlock();
+  if (e.pointerType === 'touch') {
+    touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touchPts.size === 2) {
+      orbiting = false; orbitPtr = -1;
+      const arr = Array.from(touchPts.values());
+      pinchDist = Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y);
+      try { canvas.setPointerCapture(e.pointerId); } catch (x) {}
+      e.preventDefault(); return;
+    }
+  }
   if (e.button === 2 || e.button === 1) { orbiting = true; orbitPtr = e.pointerId; orbitX = e.clientX; orbitY = e.clientY; try { canvas.setPointerCapture(e.pointerId); } catch (x) {} e.preventDefault(); return; }
   if (App.stage === 'toy') { try { canvas.setPointerCapture(e.pointerId); } catch (x) {} e.preventDefault(); Scene.toyPointer('down', e.clientX, e.clientY); return; }
   if (App.stage) return;
   const r = Scene.pointerDown(e.pointerId, e.clientX, e.clientY);
   if (r && r !== 'prop') { try { canvas.setPointerCapture(e.pointerId); } catch (x) {} e.preventDefault(); if (r !== 'barrel') canvas.classList.add('grabbing'); }
+  else if (!r && e.pointerType === 'touch' && touchPts.size === 1) {
+    // 1-finger drag on empty table space smoothly orbits the 3D camera!
+    orbiting = true; orbitPtr = e.pointerId; orbitX = e.clientX; orbitY = e.clientY;
+    try { canvas.setPointerCapture(e.pointerId); } catch (x) {}
+  }
 });
 canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch' && touchPts.has(e.pointerId)) {
+    touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touchPts.size === 2) {
+      const arr = Array.from(touchPts.values());
+      const d = Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y);
+      if (pinchDist > 8 && d > 8) Scene.wheelZoom((pinchDist - d) * 1.4, true);
+      pinchDist = d; e.preventDefault(); return;
+    }
+  }
   if (orbiting && e.pointerId === orbitPtr) { Scene.orbitBy(e.clientX - orbitX, e.clientY - orbitY); orbitX = e.clientX; orbitY = e.clientY; return; }
   if (App.stage === 'toy') { Scene.toyPointer('move', e.clientX, e.clientY); return; }
   Scene.pointerMove(e.pointerId, e.clientX, e.clientY);
   if (e.pointerType === 'mouse' && !e.buttons && !App.composing) canvas.classList.toggle('grab', Scene.hoverEnd(e.clientX, e.clientY));
 });
-const up = (e) => { if (orbiting && e.pointerId === orbitPtr) { orbiting = false; orbitPtr = -1; return; } if (App.stage === 'toy') { if (e.type === 'pointerup') Scene.toyPointer('up', e.clientX, e.clientY); return; } Scene.pointerUp(e.pointerId); canvas.classList.remove('grabbing'); };
+const up = (e) => {
+  if (e.pointerType === 'touch') { touchPts.delete(e.pointerId); if (touchPts.size < 2) pinchDist = 0; }
+  if (orbiting && e.pointerId === orbitPtr) { orbiting = false; orbitPtr = -1; return; }
+  if (App.stage === 'toy') { if (e.type === 'pointerup') Scene.toyPointer('up', e.clientX, e.clientY); return; }
+  Scene.pointerUp(e.pointerId); canvas.classList.remove('grabbing');
+};
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('lostpointercapture', up);
 canvas.addEventListener('wheel', (e) => { if (App.modal || App.composing || swapping || hintState === 'dark') return; e.preventDefault(); Scene.wheelZoom(e.deltaY, e.ctrlKey); }, { passive: false });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -4481,7 +4513,7 @@ function closeStage() {
 }
 function openCrown(spec) {
   if (App.gl && !spec && !App.composing) {
-    Snd.pop(); App.stage = 'crown'; document.body.classList.add('staging'); $('bar').classList.add('on'); Scene.crownStart();
+    Snd.pop(); App.stage = 'crown'; document.body.classList.add('staging'); $('bar').classList.remove('joke'); $('bar').classList.add('on'); $('barAlt').hidden = true; Scene.crownStart();
     const burnt = Scene.crownBurnt; $('barSay').textContent = burnt ? '已经烧掉了，就这一顶。' : crownTried ? '给抱子甘蓝戴都嫌大。' : niceText(App.spec.crown.line);
     $('barGo').hidden = burnt; $('barGo').disabled = false; $('barGo').textContent = crownTried ? '换个大点的试试' : '戴上试试'; ($('barGo').hidden ? $('barX') : $('barGo')).focus({ preventScroll: true }); return;
   }
@@ -4723,7 +4755,20 @@ function followUi(dt) {
     else if (pullT > 1.8 && sim.strain < 0.45) { h.innerHTML = '<b>再使点劲！</b> 把末端继续往外拖。'; h.classList.remove('off'); }
     else h.classList.add('off'); }
   if (App.stage === 'toy') { const h = Scene.toyHud(); if (h[0] !== hudWas[0]) $('thL').textContent = hudWas[0] = h[0]; if (h[1] !== hudWas[1]) $('thR').textContent = hudWas[1] = h[1]; if (h[2] !== hudWas[2]) $('thM').textContent = hudWas[2] = h[2]; }
-  if (hintState === 'prizes') for (let i = 0; i < 3; i++) { Scene.prizeScreen(i, scr); const b = $('prize' + i); b.style.left = scr.x + 'px'; b.style.top = scr.y + 'px'; }
+  if (hintState === 'prizes') {
+    const pts = [];
+    for (let i = 0; i < 3; i++) { Scene.prizeScreen(i, scr); pts.push({ x: scr.x, y: scr.y }); }
+    // If displayed on a narrow screen in desktop-wide mode, spread the 3 pills cleanly so they never overlap!
+    if (window.innerWidth < 680 && !Scene.portrait) {
+      const cy = Math.min(window.innerHeight - 110, Math.max(210, (pts[0].y + pts[1].y + pts[2].y) / 3));
+      const gap = Math.min(118, (window.innerWidth - 36) / 3);
+      const mid = window.innerWidth / 2;
+      pts[0].x = mid - gap; pts[0].y = cy;
+      pts[1].x = mid;       pts[1].y = cy;
+      pts[2].x = mid + gap; pts[2].y = cy;
+    }
+    for (let i = 0; i < 3; i++) { const b = $('prize' + i); b.style.left = pts[i].x + 'px'; b.style.top = pts[i].y + 'px'; }
+  }
 }
 let last = 0, slow = 0.016, slowN = 0; const hudWas = ['', '', ''];
 function loop(now) {
