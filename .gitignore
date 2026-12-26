@@ -1,0 +1,13 @@
+node_modules/
+.env
+.env.*
+*.zip
+*.tgz
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+/outputs/
+/work/
+圣诞拉炮-*.html

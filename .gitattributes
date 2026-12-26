@@ -1,0 +1,3 @@
+* text=auto eol=lf
+vendor/build/three.min.js -text
+docs/index.html linguist-generated=true

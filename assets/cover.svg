@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 222" width="1120" height="222" role="img" aria-labelledby="name">
+  <title id="name">Christmas Cracker · 圣诞拉炮</title>
+  <defs>
+    <radialGradient id="table"><stop stop-color="#215545"/><stop offset="1" stop-color="#0c2825"/></radialGradient>
+    <linearGradient id="paper" x2="0" y2="1"><stop stop-color="#307964"/><stop offset=".3" stop-color="#21604b"/><stop offset=".82" stop-color="#123c34"/><stop offset="1" stop-color="#0a2925"/></linearGradient>
+    <pattern id="stars" width="60" height="48" patternUnits="userSpaceOnUse">
+      <path d="M15 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z" fill="#edc880"/>
+      <circle cx="45" cy="36" r="2.3" fill="#f7dcad"/>
+    </pattern>
+    <g id="end">
+      <path d="M-214-56l-46 37-94-26 6 16-9 8 9 10-9 11 9 11-9 10 9 8-6 16 94-26 46 37z" fill="url(#paper)" stroke="#eac583" stroke-width="2"/>
+      <path d="M-261 0l-74-29v58z" fill="#40836a" opacity=".65"/>
+      <path d="M-324-35v70M-316-33v66M-229-43v86" stroke="#edca86" stroke-width="3"/>
+      <path d="M-263 0Q-318-48-286-55Q-264-55-263 0Q-243-69-222-46Q-208-22-263 0" fill="none" stroke="#d54c42" stroke-width="10"/>
+      <path d="M-265 0l-38 62 19-7 9 10 11-55 29 44 7-15 14 2-42-48" fill="#b33134"/>
+      <rect x="-273" y="-23" width="22" height="46" rx="6" fill="#e45345" stroke="#8e2525" stroke-width="2"/>
+    </g>
+    <g id="leaf"><path d="M0 0Q-17-22-6-33Q-32-30-40-57Q-45-26-67-17Q-43-15-37 8Q-21-4 0 0" fill="#58a37d" stroke="#f1cf8d" stroke-width="2"/><path d="M0 0L-40-36" stroke="#f1cf8d" stroke-width="2"/></g>
+    <path id="spark" fill="#f7db9f" d="M0-18L3-3 15 0 3 3 0 18-3 3-15 0-3-3Z"/>
+  </defs>
+  <rect width="1120" height="222" rx="16" fill="url(#table)"/>
+  <rect x="12" y="12" width="1096" height="198" rx="11" fill="none" stroke="#d6b77f" opacity=".48"/>
+  <g transform="translate(560 111) rotate(-4)">
+    <ellipse rx="320" ry="54" cy="24" fill="#081b19" opacity=".65"/>
+    <use href="#end"/><use href="#end" transform="scale(-1 1)"/>
+    <rect x="-215" y="-56" width="430" height="112" rx="6" fill="url(#paper)" stroke="#ecc989" stroke-width="2"/>
+    <rect x="-194" y="-52" width="388" height="104" fill="url(#stars)"/>
+    <path d="M-204-54v108M-197-54v108M204-54v108M197-54v108" stroke="#eac583" stroke-width="3"/>
+    <circle r="55" fill="#f4dfb1" stroke="#ac813a" stroke-width="4"/>
+    <circle r="48" fill="#164736" stroke="#c29957" stroke-width="2"/>
+    <g transform="translate(0 4) scale(.57)"><use href="#leaf"/><use href="#leaf" transform="scale(-1 1)"/><use href="#leaf" transform="rotate(-113)"/>
+    <g stroke="#7f2929" stroke-width="2" fill="#e7523d"><circle cx="-11" r="13"/><circle cx="12" r="13"/><circle cy="18" r="13"/></g></g>
+  </g>
+  <use href="#spark" x="112" y="85"/><use href="#spark" x="152" y="145"/><use href="#spark" x="986" y="125"/><use href="#spark" x="1028" y="64"/>
+  <g fill="#f7da93"><circle cx="80" cy="139" r="3"/><circle cx="191" cy="50" r="3"/><circle cx="954" cy="171" r="3"/><circle cx="1030" cy="168" r="3"/></g>
+</svg>

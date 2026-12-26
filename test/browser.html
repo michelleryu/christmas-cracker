@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>圣诞拉炮 · 浏览器回归</title>
+<style>
+  body{margin:20px;background:#172621;color:#fff2da;font:16px/1.65 system-ui}
+  h1{font-size:22px;margin:0}a{color:#ffe1a5}iframe{display:block;border:0}
+  #log{white-space:pre-wrap;font:14px/1.55 system-ui}.bad{color:#ffac92}
+</style>
+<h1 id="status">正在验证贺卡…</h1>
+<nav><a href="/">三维餐桌</a> · <a href="/paper">无 Three.js</a> · <a href="/no-webgl">无 WebGL</a> · <a href="/check?slip">单测笑话</a></nav>
+<p id="log"></p>
+<iframe title="测试贺卡" width="320" height="568"></iframe>
+<script type="module">
+const frame = document.querySelector('iframe'), status = document.querySelector('#status');
+const sizes = [[320,568], [375,812], [430,932], [568,320], [1024,700]];
+let failures = 0, checks = 0;
+function log(text, bad = false) {
+  const line = document.createElement('div');
+  line.textContent = text;
+  if (bad) line.className = 'bad';
+  document.querySelector('#log').append(line);
+}
+function check(value, label) {
+  checks++;
+  if (!value) { failures++; log('✗ ' + label, true); }
+}
+const win = () => frame.contentWindow;
+const find = selector => frame.contentDocument.querySelector(selector);
+const click = selector => find(selector).click();
+const settle = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+async function openCard(url, html) {
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(Error('贺卡加载超时 ' + url)), 20000);
+    frame.onload = () => { clearTimeout(timeout); resolve(); };
+    if (html) frame.srcdoc = html;
+    else frame.src = url;
+  });
+  const api = win().__cracker;
+  if (!api?.App.spec) throw Error('页面没有完成初始化');
+  api.App.manual = true;
+  api.Snd.setMuted(true);
+  if (api.App.gl && new URLSearchParams(location.search).has('low')) {
+    while (api.Scene.lowerQuality()) { /* use the card's own lowest quality tier */ }
+  }
+  win().addEventListener('error', e => check(false, e.message));
+  win().addEventListener('unhandledrejection', e => check(false, String(e.reason)));
+  return api;
+}
+async function resize(width, height) {
+  frame.width = width; frame.height = height;
+  await settle();
+  check(win().innerWidth === width && win().innerHeight === height, '视窗尺寸 ' + width);
+}
+function layout(phase, selectors) {
+  const {innerWidth:w, innerHeight:h} = win();
+  const label = phase + ' ' + w + '×' + h + ' ';
+  const rects = selectors.map(sel => [sel, find(sel).getBoundingClientRect()]);
+  for (const [i, [name, r]] of rects.entries()) {
+    check(r.width && r.height && r.left >= -.1 && r.right <= w+.1 && r.top >= -.1 && r.bottom <= h+.1,
+      label + name + ' 隐藏或越界');
+    for (const [other, b] of rects.slice(i+1)) {
+      const dx = Math.min(r.right,b.right) - Math.max(r.left,b.left);
+      const dy = Math.min(r.bottom,b.bottom) - Math.max(r.top,b.top);
+      check(dx <= 0 || dy <= 0, label + name + ' 与 ' + other + ' 重叠 ' + Math.ceil(dx) + '×' + Math.ceil(dy));
+    }
+  }
+}
+const labels = ['#prize0 span','#prize1 span','#prize2 span'];
+const actions = ['#readNote','#againBtn','#sendBtn'];
+const badges = ['#eggBadge','#coinBadge'];
+// Read only the game's canvas, immediately after drawing, so DOM overlays
+// cannot make a blank WebGL frame look like a successful render.
+function checkFrame(label, selector = '#gl') {
+  const sample = document.createElement('canvas');
+  // At half the paper game's logical resolution the small glyphs survive
+  // downsampling, including on the otherwise solid snow background.
+  sample.width = 180; sample.height = 240;
+  const ctx = sample.getContext('2d');
+  ctx.drawImage(find(selector), 0, 0, sample.width, sample.height);
+  const rgba = ctx.getImageData(0, 0, sample.width, sample.height).data;
+  const colors = new Set();
+  let lit = 0;
+  for (let i = 0; i < rgba.length; i += 4) {
+    if (!rgba[i+3]) continue;
+    colors.add((rgba[i] << 16) | (rgba[i+1] << 8) | rgba[i+2]);
+    if (Math.max(rgba[i], rgba[i+1], rgba[i+2]) > 48) lit++;
+  }
+  check(colors.size > 64 && lit > 400, label + ' 画布异常，颜色数 ' + colors.size + '，亮点 ' + lit);
+}
+async function paper(path) {
+  await resize(320,568);
+  const api = await openCard(path);
+  check(!api.App.gl && !!win().THREE === (path === '/no-webgl'), path + ' 降级方式');
+  click('#flatPull');
+  await new Promise(resolve => setTimeout(resolve, 1000));
+  layout(path, labels);
+  click('#prize2'); click('#toyNext');
+  check(api.App.modal === 'veilToy' && find('#toyH').textContent !== api.App.spec.toy.title, '纸艺版换游戏');
+  await settle();
+  checkFrame(path, '#toyCv');
+  layout(path, ['#toyCv','#toyNext','#toyBlurb']);
+  click('#veilToy .x');
+  check(api.App.modal === 'veilNote' && find('#noteText').textContent === api.App.spec.note, '纸艺版祝福');
+  click('#veilNote .btn');
+  click('#prize1');
+  check(win().getComputedStyle(find('#jokeA')).visibility === 'hidden', path + ' 先只读谜面');
+  click('#jokeBtn');
+  check(win().getComputedStyle(find('#jokeA')).visibility === 'visible', path + ' 揭晓后显示谜底');
+  for (const size of [[320,568],[375,812],[430,932]]) {
+    await resize(...size);
+    layout(path + ' 笑话', ['#jokeH','#jokeQ','#jokeA','#veilJoke .row']);
+    for (const [id, text] of [['#jokeQ',api.App.spec.joke.q],['#jokeA',api.App.spec.joke.a]]) {
+      const el = find(id), name = el.querySelector('span');
+      check(el.textContent === text && el.scrollWidth <= el.clientWidth, path + ' 纸条内容 ' + id);
+      const range = frame.contentDocument.createRange();
+      range.selectNodeContents(name || el);
+      check(name?.textContent === api.App.spec.to && range.getClientRects().length === 1, path + ' 姓名断行 ' + id);
+    }
+  }
+  click('#veilJoke .x');
+  for (const size of sizes) {
+    await resize(...size);
+    layout(path, [...labels,...actions]);
+  }
+  click('#againBtn');
+  check(find('#flatPull').offsetWidth && !find('#prize0').offsetWidth, path + ' 再拉一份');
+  log(path + '　拆礼物、换游戏、读信、笑话、重玩检查完成');
+}
+const slipOnly = new URLSearchParams(location.search).has('slip');
+async function table() {
+  await resize(...(slipOnly ? [375,812] : [320,568]));
+  const api = await openCard('/');
+  const {Scene, App} = api;
+  if (!App.gl) throw Error('当前设备未启动 WebGL，无法验证三维餐桌');
+  api.wake(true);
+  const advance = n => {
+    for (let i=0; i<n; i++) Scene.frame(1/30, {render:false});
+    Scene.render();
+    api.followUi(1/30);
+    if (!App.gl || find('#gl').getContext('webgl2')?.isContextLost()) {
+      throw Error('三维测试时失去 WebGL 上下文');
+    }
+  };
+  const space = type => find('#gl').dispatchEvent(new (win().KeyboardEvent)(type,{key:' ',bubbles:true}));
+  advance(30);
+  checkFrame('初始餐桌');
+  space('keydown'); advance(210); space('keyup');
+  check(Scene.sim.phase === 'after' && Scene.info().calls > 0, '三维拉响与渲染');
+  checkFrame('拉响后');
+  layout('拉响后', labels);
+  if (slipOnly) return slips(api, advance);
+  click('#prize2');
+  const games = new Set();
+  for (let i=0; i<6; i++) {
+    advance(40);
+    checkFrame(find('#thTitle').textContent);
+    games.add(find('#thTitle').textContent);
+    layout('第 ' + (i+1) + ' 款游戏', ['#thTitle','#thBlurb','.stats','#thNext','#thX']);
+    click('#thNext');
+  }
+  check(games.size === 6, '6 款游戏');
+  click('#thX');
+  check(App.modal === 'veilNote' && find('#noteText').textContent === App.gift.note, '三维首次祝福');
+  click('#veilNote .btn');
+  for (const size of sizes) {
+    await resize(...size); advance(75);
+    layout('餐桌', [...labels,...actions,...badges]);
+  }
+  await resize(320,568); advance(75);
+  click('#prize0'); click('#barGo'); advance(105);
+  click('#barGo'); advance(180); click('#barX'); advance(80);
+  check(Scene.crownBurnt, '两次试戴后的皇冠状态');
+  layout('试戴后', [...labels,...actions,...badges]);
+  Scene.wheelZoom(2000, false); advance(80);
+  layout('缩小后', [...labels,...actions,...badges]);
+  Scene.wheelZoom(-2000, false); advance(80);
+  layout('放大后', [...labels,...actions,...badges]);
+  click('#orientBtn'); advance(80);
+  layout('切换布局后', [...labels,...actions,...badges]);
+  log('三维餐桌　拉响、6 款游戏、5 个窗口尺寸、试戴与缩放检查完成');
+  // The longer rotation and context-loss sequence runs separately at /check?slip.
+  click('#prize1'); advance(90);
+  inspectSlip(api,'窄屏打开',false);
+  click('#barGo'); advance(75);
+  inspectSlip(api,'窄屏揭晓',true);
+  click('#barX'); advance(30);
+  check(!App.modal, '已经读过信，关闭纸条后回到餐桌');
+  click('#sendBtn');
+  check(find('#fTo').value === App.gift.from && find('#fFrom').value === App.gift.to, '回赠时交换名字');
+  const note = '明年继续一起看雪。🎄';
+  find('#fTo').value = '小雪'; find('#fFrom').value = '小树';
+  find('#fNote').value = note; find('#fAbout').value = '养猫和滑冰';
+  click('[data-id="midnight"]'); click('#fillBtn');
+  const joke = find('#pvQ').textContent;
+  click('#pvWorse');
+  check(find('#pvQ').textContent !== joke && find('#pvNote').textContent === note, '换笑话保留祝福');
+  click('#pvTry'); click('#veilToy .x');
+  check(App.composing && !App.modal, '试玩后回到预览');
+  click('#sealBtn');
+  const code = find('#linkOut').value;
+  check(code.startsWith('c-'), '本地口令');
+  // Capture the very same Blob that would be downloaded, without saving a test file.
+  let url;
+  frame.contentDocument.addEventListener('click', e => {
+    if (e.target.matches('a[download]')) { e.preventDefault(); url = e.target.href; }
+  },true);
+  click('#saveCard');
+  if (!url) throw Error('没有生成回赠文件');
+  const html = await (await fetch(url)).text();
+  for (const text of [App.gift.to, App.gift.from, App.gift.note, App.gift.joke.a, '养猫和滑冰'])
+    check(!html.includes(text), '回赠带入旧卡或描述原文');
+  log('回赠　已获取下载内容并检查原卡信息');
+  click('#composerX');
+  click('#againBtn');
+  // Release the first card's GPU allocations before loading the exported copy.
+  await loseGraphics();
+  click('#flatPull');
+  await new Promise(resolve => setTimeout(resolve, 1000));
+  check(!App.gl && find('#prize2').offsetWidth > 0 && !App.spec.to, '烛光过渡中丢失 WebGL 后，纸艺版首次拉响');
+  const reply = await openCard('回赠', html);
+  const s = reply.App.spec;
+  check(reply.App.code === code && s.to === '小雪' && s.from === '小树' && s.note === note &&
+    s.wrap === 'midnight' && find('#tagTo').textContent === s.to, '重开回赠的内容和包装');
+  if (reply.App.gl) {
+    reply.wake(true); reply.Scene.render();
+    // Two synthetic contacts go through the card's input handlers and real camera projection.
+    const a = reply.Scene.endScreen(0, {}), b = reply.Scene.endScreen(1, {});
+    function touch(type, id, p, q, stretch = 0) {
+      find('#gl').dispatchEvent(new (win().PointerEvent)(type, {
+        pointerId:id, pointerType:'touch', bubbles:true, cancelable:true,
+        clientX:p.x + stretch * (p.x - q.x), clientY:p.y + stretch * (p.y - q.y)
+      }));
+    }
+    touch('pointerdown',1,a,b); touch('pointerdown',2,b,a);
+    check(reply.Scene.sim.twoUp, '回赠双人抓取');
+    touch('pointermove',1,a,b,.3); touch('pointermove',2,b,a,.3);
+    for (let i=0;i<24;i++) reply.Scene.frame(1/30,{render:false});
+    touch('pointerup',1,a,b,.3); touch('pointerup',2,b,a,.3);
+    check([0,1].includes(reply.Scene.sim.winner), '回赠双人拉响判胜');
+    for(let i=0;i<210;i++) reply.Scene.frame(1/30,{render:false});
+    reply.Scene.render(); reply.followUi(1/30);
+    checkFrame('回赠');
+    click('#prize1'); click('#barGo'); click('#barX');
+    check(reply.App.modal === 'veilNote' && find('#noteText').textContent === note, '回赠拆开后的信');
+  } else check(false, '回赠三维初始化');
+  log('回赠　预览、试玩、导出、重开及拆阅检查完成');
+}
+async function loseGraphics() {
+  const gl = find('#gl'), loss = gl.getContext('webgl2')?.getExtension('WEBGL_lose_context');
+  if (!loss) return gl.dispatchEvent(new (win().Event)('webglcontextlost'));
+  const lost = new Promise(resolve => gl.addEventListener('webglcontextlost', resolve, {once:true}));
+  loss.loseContext();
+  await Promise.race([lost, new Promise(resolve => setTimeout(resolve, 2000))]);
+}
+// Read the rendered paper, not the hidden accessibility label. Sample only the
+// area where the slip should be: the candles and crockery are also bright.
+function inspectSlip(api, phase, revealed) {
+  const {Scene, App} = api, w = win().innerWidth, h = win().innerHeight;
+  const label = phase + ' ' + w + '×' + h;
+  check(App.stage === 'joke' && Scene.jokeOn && !App.modal, label + ' 纸条被收起');
+  check(find('#barGo').hidden === revealed && find('#barSay').textContent ===
+    (revealed ? App.spec.joke.a : App.spec.joke.q), label + ' 揭晓状态');
+  check(!find('.toast.on')?.offsetWidth, label + ' 提示遮挡');
+  layout(label, ['#barX','#barAlt','#barGo'].filter(sel => !find(sel).hidden));
+  const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+  canvas.width = w; canvas.height = h;
+  ctx.drawImage(find('#gl'),0,0,w,h);
+  const pixels = ctx.getImageData(0,0,w,h).data;
+  const port = w < h*.95, pw = port ? w*.88 : Math.min(h*1.008,w*.8);
+  const ph = port ? Math.min(pw*1.18,h*.54) : h*.56;
+  const top = h*(port ? .46 : .415) - ph*(revealed ? .5 : .25);
+  const bar = find('#bar').getBoundingClientRect();
+  check(top + ph*(revealed ? 1 : .55) < bar.top, label + ' 按钮遮住纸条');
+  function ink(lo, hi) {
+    let bright=0, dark=0, red=0, total=0;
+    for (let y=Math.round(top+lo*ph);y<top+hi*ph;y++) {
+      for (let x=Math.round(w/2-pw*.41);x<w/2+pw*.41;x++) {
+        const k=(y*w+x)*4, r=pixels[k], g=pixels[k+1], b=pixels[k+2];
+        const luma=.3*r+.6*g+.1*b;
+        if (luma>165) bright++;
+        if (luma<135) dark++;
+        if (r-g>55 && r-b>50) red++;
+        total++;
+      }
+    }
+    return [bright,dark,red].map(n => Math.round(1000*n/total));
+  }
+  const [paper,black]=ink(.09,.44);
+  check(paper>600 && black>10, label+' 谜面墨迹 '+black+'‰');
+  if (revealed) {
+    const [lower,,red]=ink(.56,.9);
+    check(lower>600 && red>10, label+' 谜底墨迹 '+red+'‰');
+  }
+  if (slipOnly) log(label + (revealed ? '　谜面与谜底' : '　仅谜面'));
+}
+async function slips(api, advance) {
+  const {Scene, App} = api;
+  click('#prize1'); advance(90);
+  inspectSlip(api,'直接竖屏',false);
+  await resize(812,375); advance(30);
+  inspectSlip(api,'带着谜面转横屏',false);
+  click('#orientBtn'); advance(30);
+  inspectSlip(api,'手动切换桌面',false);
+  click('#barGo'); advance(90);
+  inspectSlip(api,'横屏揭晓',true);
+  await resize(375,812); advance(30);
+  inspectSlip(api,'带着谜底转竖屏',true);
+  click('#orientBtn'); advance(30);
+  inspectSlip(api,'手动切换桌面',true);
+  click('#barX');
+  check(App.modal === 'veilNote', '首次关闭纸条时弹出祝福');
+  if (App.modal) click('#veilNote .btn');
+  advance(30);
+  await resize(568,320); advance(30);
+  click('#prize1'); advance(90);
+  inspectSlip(api,'横屏重开',false);
+  click('#barGo'); advance(5);
+  for (const size of [[320,568],[430,932],[390,700],[568,320],[375,812]]) {
+    await resize(...size); advance(60);
+    inspectSlip(api,'揭晓后切换尺寸',true);
+  }
+  while (Scene.lowerQuality()) advance(5);
+  inspectSlip(api,'最低画质',true);
+  await loseGraphics();
+  check(!App.gl && App.modal === 'veilJoke' && find('#slip').classList.contains('told') &&
+    find('#jokeA').textContent === App.spec.joke.a, '三维中断后继续读同一张纸条');
+  log('笑话　谜面、揭晓、旋转、手动切换、重开检查完成');
+}
+for (const run of (slipOnly ? [table] : [() => paper('/paper'), () => paper('/no-webgl'), table])) {
+  try { await run(); } catch (e) { check(false,e.stack || String(e)); }
+}
+status.textContent = '完成 ' + checks + ' 项检查，' + failures + ' 项失败';
+</script>
+</html>
